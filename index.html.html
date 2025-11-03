@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<title>NASAV-NET I.A. PANEL v10 • Meteo Tower</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600&family=Quantico:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+:root{
+  /* Colori base (verranno ricalibrati dal tema dinamico) */
+  --accent:#00e6ff;
+  --glass:rgba(10,16,32,.55);
+  --border:rgba(0,230,255,.25);
+  --text:#e8faff;
+  --bg1:#0a1530;
+  --bg2:#030814;
+  /* Neon rosso per Controllo Incendio */
+  --fire:#ff3030;
+  --fireGlow:#ff5f00;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;color:var(--text);font-family:'Rajdhani',sans-serif;overflow:hidden;}
+/* Sfondo dinamico */
+.bg{
+  position:fixed; inset:0; z-index:0;
+  background:
+    radial-gradient(1200px 800px at 15% -10%, var(--bg1), transparent 60%),
+    radial-gradient(1400px 1000px at 90% 120%, var(--bg2), #000 60%);
+}
+.grid{
+  position:fixed; inset:0; z-index:0; opacity:.08;
+  background-image:
+    linear-gradient(#3ab1ff22 1px, transparent 1px),
+    linear-gradient(90deg, #3ab1ff22 1px, transparent 1px);
+  background-size: 60px 60px;
+  animation: drift 16s linear infinite;
+}
+@keyframes drift{to{background-position:60px 60px}}
+/* Layout */
+.container{
+  position:relative; z-index:2; height:100%;
+  display:grid; grid-template-rows:auto 1fr; /* footer rimosso */
+  grid-template-columns: 300px minmax(480px, 1fr) 380px;
+  gap:16px; padding:12px 16px;
+}
+header{
+  grid-column:1/4; display:flex; justify-content:space-between; align-items:center;
+  font-family:'Quantico',sans-serif; letter-spacing:2px; padding:6px 4px 8px;
+  color:var(--accent); text-shadow:0 0 18px color-mix(in oklab, var(--accent) 60%, #000);
+}
+h1{margin:0; font-size:1.2rem}
+.clock{opacity:.95}
+.led{width:10px;height:10px;border-radius:50%;box-shadow:0 0 10px currentColor;margin-right:10px}
+.led.ok{color:#27e37f} .led.bad{color:#ff5353}
+
+/* Card vetrose */
+.card{
+  background:var(--glass); backdrop-filter: blur(10px);
+  border:1px solid var(--border); border-radius:14px; padding:14px;
+  box-shadow:0 10px 28px rgba(0,0,0,.45);
+}
+.card .title{
+  font-family:'Quantico',sans-serif; letter-spacing:1px; margin:0 0 10px;
+  color:var(--accent);
+}
+
+/* Colonna sinistra: accessi + operazioni + controllo incendio */
+.left{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.btn{
+  display:block; width:100%; text-align:center; text-decoration:none; cursor:pointer;
+  padding:14px 16px; border-radius:12px; letter-spacing:.05em; transition:.2s;
+  color:#cfefff; background:linear-gradient(180deg,#071425,#050c18); border:1px solid var(--border);
+  box-shadow:inset 0 0 8px color-mix(in oklab, var(--accent) 20%, #000);
+}
+.btn:hover{transform:translateY(-2px); color:#fff; border-color:var(--accent);
+  box-shadow:0 10px 24px color-mix(in oklab, var(--accent) 40%, #000), inset 0 0 12px color-mix(in oklab, var(--accent) 45%, #000)}
+
+/* Blocco "Controllo Incendio" neon rosso */
+.fire-card{
+  background:linear-gradient(180deg,#150000,#2a0000);
+  border:2px solid var(--fire);
+  box-shadow:0 0 25px var(--fireGlow), inset 0 0 20px rgba(255,0,0,.25);
+  border-radius:16px;
+  padding:14px;
+}
+.fire-title{
+  font-family:'Quantico',sans-serif;
+  letter-spacing:1px;
+  color:#ff5050;
+  text-shadow:0 0 12px var(--fireGlow);
+  display:flex;align-items:center;gap:10px;margin:0 0 10px;
+}
+.fire-icon{
+  width:20px;height:24px;
+  background:radial-gradient(circle at 50% 30%,#ff6600 0%,#ff0000 60%,transparent 100%);
+  border-radius:60% 60% 40% 40% / 70% 70% 30% 30%;
+  box-shadow:0 0 15px #ff6600;
+}
+.fire-select{
+  width:100%;
+  background:rgba(0,0,0,.6);
+  color:#ffd1d1;
+  border:2px solid #ff3b3b;
+  border-radius:12px;
+  padding:12px 18px;
+  font-family:'Quantico',sans-serif;
+  letter-spacing:.05em;
+  box-shadow:0 0 14px rgba(255,59,59,.45);
+  transition:.22s;
+  font-size:1rem;
+}
+.fire-select:hover{
+  transform:translateY(-2px);
+  box-shadow:0 0 22px rgba(255,59,59,.65);
+}
+option{background:#071222; color:#ffb9b9}
+
+/* Colonna meteo (centrale, grande) */
+.center{display:grid; grid-template-rows: auto auto 1fr; gap:14px; overflow:hidden}
+.meteo-hero{
+  display:grid; grid-template-columns: 1fr 1fr; gap:14px;
+}
+.hero-box{
+  background:linear-gradient(180deg, color-mix(in oklab, var(--accent) 12%, #000), transparent 60%),
+             var(--glass);
+  border:1px solid var(--border); border-radius:14px; padding:14px;
+}
+.hero-now{
+  display:flex; align-items:center; gap:16px;
+}
+.hero-temp{font-size:3rem; font-weight:700; text-shadow:0 0 14px color-mix(in oklab, var(--accent) 40%, #000)}
+.hero-desc{opacity:.95}
+.hero-grid{
+  display:grid; grid-template-columns: repeat(3,1fr); gap:10px; margin-top:6px;
+  font-size:.98rem;
+}
+.hero-kv{
+  background:rgba(255,255,255,.04); border:1px solid color-mix(in oklab, var(--accent) 18%, #000);
+  border-radius:10px; padding:10px; text-align:center;
+}
+
+/* Mappa meteo grande */
+.map-wrap{height:320px; border-radius:14px; overflow:hidden; border:1px solid var(--border)}
+#map{height:100%}
+
+/* Forecast 12h */
+.forecast{display:flex; gap:10px; overflow-x:auto; padding-bottom:6px}
+.fcard{
+  min-width:110px; background:rgba(255,255,255,.04); border:1px solid var(--border);
+  border-radius:12px; padding:10px; text-align:center; flex:0 0 auto;
+}
+.fh{font-weight:700; margin-bottom:6px}
+.fic{height:38px; margin:4px 0}
+.ft{font-size:1.1rem; font-weight:700}
+
+/* Colonna destra: feed + KO */
+.right{display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.log{height:46vh; overflow:auto; background:rgba(255,255,255,.03);
+  border:1px solid var(--border); border-radius:12px; padding:10px}
+.log-entry{padding:6px 8px; margin:6px 0; border-left:3px solid var(--accent); background:rgba(255,255,255,.02)}
+.ko-list{height:calc(54vh - 14px); overflow:auto; background:rgba(255,255,255,.03);
+  border:1px solid var(--border); border-radius:12px; padding:10px}
+.ko-item{
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+  border:2px solid #ff9f1a; border-radius:10px; padding:8px 12px; margin:6px 0;
+  background:rgba(255,159,26,.08); color:#ffdcb0; font-weight:600;
+}
+.ko-x{animation:blink 1s infinite}@keyframes blink{50%{opacity:.3}}
+
+/* (CSS footer originale non più usato rimosso dal layout) */
+
+/* Responsive */
+@media (max-width:1200px){
+  .container{grid-template-columns: 1fr; grid-auto-rows: auto; height:auto}
+  .left,.right{order:2} .center{order:1}
+  .log, .ko-list{height:260px}
+}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="grid"></div>
+
+<div class="container">
+  <header>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span id="vpnLed" class="led bad"></span>
+      <h1>NASAV-NET I.A. PANEL • v10</h1>
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+  </header>
+
+  <!-- Colonna sinistra -->
+  <aside class="left">
+    <div class="card">
+      <h3 class="title">ACCESSI RAPIDI</h3>
+      <a class="btn" href="http://192.168.1.180:8081/mytceweb/#" target="_blank">CENTRAX</a>
+      <a class="btn" href="https://outlook.office.com/mail/" target="_blank">OUTLOOK</a>
+      <a class="btn" href="https://onedrive.live.com/" target="_blank">ONEDRIVE</a>
+      <a class="btn" href="https://chatgpt.com/g/g-684f3f2db0a88191a80a6e31aa55cb3d-nasav-net-i-a" target="_blank">🧠 NASAV-NET GPT</a>
+    </div>
+
+    <div class="card">
+      <h3 class="title">OPERAZIONI</h3>
+      <a class="btn" href="https://accounts.cradlepointecm.com/#/login" target="_blank">RIAVVIO CRADLE POINT</a>
+      <button class="btn" onclick="window.location.href='PingTest.bat'">PING TEST (PowerShell)</button>
+      <a class="btn" href="https://vcenter01.nasav.local" target="_blank">VSPHERE</a>
+    </div>
+
+    <!-- *** CONTROLLO INCENDIO spostato qui, neon rosso + fiamma high-tech *** -->
+    <div class="fire-card">
+      <h3 class="fire-title"><span class="fire-icon"></span>CONTROLLO INCENDIO</h3>
+      <select class="fire-select" onchange="if(this.value) window.open(this.value,'_blank')">
+        <option value="">Seleziona sede...</option>
+        <option value="http://10.100.1.7/index1.html">UNICO BARI</option>
+        <option value="http://10.100.0.7/index1.html">UNICO ROMA</option>
+        <option value="http://145.14.175.2:8080/index1.html">SINERGA</option>
+        <option value="https://alfe.gamstv.it:8080/index1.html">ALFE</option>
+        <option value="http://192.168.50.5/index1.html">UNICO VERONA</option>
+        <option value="http://10.100.6.3/index1.html">UNICO PARMA</option>
+        <option value="http://192.168.40.5/index1.html">UNICO NOVARA</option>
+        <option value="http://192.168.20.14/index1.html">UNICO LAINATE</option>
+        <option value="http://213.182.93.38/index1.html">CHIARAVALLI</option>
+        <option value="http://89.96.210.230/index1.html">SIIT LIQUIDI</option>
+      </select>
+    
+<div class="card" style="padding:0; overflow:hidden;">
+  <video autoplay muted loop playsinline style="width:100%; height:200px; object-fit:cover; border-radius:12px;">
+    <source src="Copia di Testo del paragrafo.mp4" type="video/mp4">
+    Il tuo browser non supporta il video.
+  </video>
+</div>
+
+  </aside>
+
+  <!-- Colonna meteo centrale (grande) -->
+  <section class="center">
+    <div class="meteo-hero">
+      <div class="hero-box">
+        <h3 class="title" style="margin-bottom:10px">METEO • MARNATE (ora)</h3>
+        <div class="hero-now">
+          <div id="icon-now" aria-hidden="true"></div>
+          <div>
+            <div class="hero-temp" id="temp-now">--°C</div>
+            <div class="hero-desc" id="desc-now">Aggiornamento in corso…</div>
+          </div>
+        </div>
+        <div class="hero-grid" style="margin-top:10px">
+          <div class="hero-kv"><div>💨 Vento</div><b id="wind-now">—</b></div>
+          <div class="hero-kv"><div>💧 Umidità</div><b id="hum-now">—</b></div>
+          <div class="hero-kv"><div>🧭 Pressione</div><b id="press-now">—</b></div>
+        </div>
+      </div>
+
+      <div class="hero-box">
+        <h3 class="title" style="margin-bottom:10px">SOLE</h3>
+        <div class="hero-grid">
+          <div class="hero-kv"><div>🌅 Alba</div><b id="sunrise">—</b></div>
+          <div class="hero-kv"><div>🌇 Tramonto</div><b id="sunset">—</b></div>
+          <div class="hero-kv"><div>🕒 Ora locale</div><b id="clock-mini">—</b></div>
+        </div>
+        <div class="hero-kv" style="margin-top:10px; text-align:left">
+          <div style="opacity:.9">📍 Coordinate: <b>45.63, 8.90</b> • Aggiornamento ogni 10 min</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card map-wrap">
+      <div id="map"></div>
+    </div>
+
+    <div class="card">
+      <h3 class="title">Prossime ore</h3>
+      <div class="forecast" id="forecast"></div>
+    </div>
+  </section>
+
+  <!-- Colonna destra -->
+  <aside class="right">
+    <div class="card">
+      <h3 class="title">🧠 EVENT FEED</h3>
+      <div id="log" class="log"></div>
+    </div>
+    <div class="card">
+  <h3 class="title">🖱️ CLASSIFICA ATTIVITÀ OPERATORI (06:00–22:00)</h3>
+  <div id="clickRanking" class="ko-list">Caricamento…</div>
+</div>
+    
+<div class="card" style="padding:0; overflow:hidden;">
+  <video autoplay muted loop playsinline style="width:100%; height:200px; object-fit:cover; border-radius:12px;">
+    <source src="Copia di Testo del paragrafo.mp4" type="video/mp4">
+    Il tuo browser non supporta il video.
+  </video>
+</div>
+
+  </aside>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ========== TEMA DINAMICO (giorno/sera/notte) ========== */
+function applyDynamicTheme(){
+  const h = new Date().getHours();
+  if(h >= 6 && h < 17){
+    // Giorno – azzurro/ciano
+    document.documentElement.style.setProperty('--accent','#00e6ff');
+    document.documentElement.style.setProperty('--bg1','#0aa3ff22');
+    document.documentElement.style.setProperty('--bg2','#041225');
+  }else if(h >= 17 && h < 21){
+    // Sera – indaco/viola
+    document.documentElement.style.setProperty('--accent','#8c6bff');
+    document.documentElement.style.setProperty('--bg1','#5a36ff22');
+    document.documentElement.style.setProperty('--bg2','#0a0a22');
+  }else{
+    // Notte – blu profondo
+    document.documentElement.style.setProperty('--accent','#00c8ff');
+    document.documentElement.style.setProperty('--bg1','#0a1530');
+    document.documentElement.style.setProperty('--bg2','#030814');
+  }
+}
+applyDynamicTheme();
+setInterval(applyDynamicTheme, 60*1000);
+
+/* ========== Clock ========== */
+function pad(n){return String(n).padStart(2,'0')}
+function tickClock(){
+  const d=new Date();
+  const t = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  document.getElementById('clock').textContent = t;
+  document.getElementById('clock-mini').textContent = t;
+}
+tickClock(); setInterval(tickClock,1000);
+
+/* ========== LED VPN (probe JSON interno) ========== */
+async function probeVPN(){
+  try{
+    await fetch("http://192.168.1.150/pingdata.json?probe="+Date.now(), {mode:"no-cors"});
+    document.getElementById('vpnLed').className="led ok";
+    logEvent("Connessione rete OK");
+  }catch{
+    document.getElementById('vpnLed').className="led bad";
+    logEvent("Connessione rete assente");
+  }
+}
+probeVPN(); setInterval(probeVPN,15000);
+
+/* ========== Event feed helper ========== */
+const logBox = document.getElementById('log');
+function logEvent(txt){
+  const e=document.createElement('div');
+  e.className='log-entry';
+  e.textContent = `${new Date().toLocaleTimeString()} – ${txt}`;
+  logBox.prepend(e);
+  while(logBox.childNodes.length>40) logBox.removeChild(logBox.lastChild);
+}
+
+/* ========== Meteo: icone realistiche (SVG inline) ========== */
+function iconSVG(code){
+  // Mapping semplificato meteo Open-Meteo weathercode → icone realistiche
+  const sun = `<svg viewBox="0 0 64 64" class="svg" width="56" height="56">
+    <defs><radialGradient id="g1" cx="50%" cy="50%"><stop offset="0%" stop-color="#fff59d"/><stop offset="100%" stop-color="#ffca28"/></radialGradient></defs>
+    <circle cx="32" cy="32" r="14" fill="url(#g1)"/>
+    <g stroke="#ffca28" stroke-width="3">
+      <line x1="32" y1="4" x2="32" y2="14"/><line x1="32" y1="50" x2="32" y2="60"/>
+      <line x1="4" y1="32" x2="14" y2="32"/><line x1="50" y1="32" x2="60" y2="32"/>
+      <line x1="12" y1="12" x2="19" y2="19"/><line x1="45" y1="45" x2="52" y2="52"/>
+      <line x1="12" y1="52" x2="19" y2="45"/><line x1="45" y1="19" x2="52" y2="12"/>
+    </g></svg>`;
+  const cloud = `<svg viewBox="0 0 64 64" width="56" height="56">
+    <ellipse cx="28" cy="36" rx="18" ry="12" fill="#cfd8dc"/><ellipse cx="40" cy="34" rx="14" ry="10" fill="#eceff1"/>
+  </svg>`;
+  const rain = `<svg viewBox="0 0 64 64" width="56" height="56">
+    <ellipse cx="28" cy="30" rx="18" ry="12" fill="#cfd8dc"/><ellipse cx="44" cy="28" rx="14" ry="10" fill="#eceff1"/>
+    <g stroke="#40c4ff" stroke-width="3" stroke-linecap="round">
+      <line x1="24" y1="46" x2="20" y2="56"/><line x1="34" y1="46" x2="30" y2="56"/><line x1="44" y1="46" x2="40" y2="56"/>
+    </g>
+  </svg>`;
+  const storm = `<svg viewBox="0 0 64 64" width="56" height="56">
+    <ellipse cx="28" cy="28" rx="18" ry="12" fill="#b0bec5"/><ellipse cx="44" cy="26" rx="14" ry="10" fill="#cfd8dc"/>
+    <polygon points="30,36 20,52 30,50 24,62 42,40 32,42" fill="#ffd54f" stroke="#ffca28"/>
+  </svg>`;
+  const snow = `<svg viewBox="0 0 64 64" width="56" height="56">
+    <ellipse cx="28" cy="30" rx="18" ry="12" fill="#cfd8dc"/><ellipse cx="44" cy="28" rx="14" ry="10" fill="#eceff1"/>
+    <g fill="#e1f5fe">
+      <circle cx="24" cy="48" r="3"/><circle cx="34" cy="50" r="3"/><circle cx="44" cy="48" r="3"/>
+    </g>
+  </svg>`;
+  if([0,1].includes(code)) return sun;
+  if([2,3,45,48].includes(code)) return cloud;
+  if([51,53,55,61,63,65,80,81,82].includes(code)) return rain;
+  if([95,96,99].includes(code)) return storm;
+  if([71,73,75,85,86].includes(code)) return snow;
+  return cloud;
+}
+const descMap={
+  0:"Sereno",1:"Quasi sereno",2:"Variabile",3:"Coperto",45:"Nebbia",48:"Nebbia gelata",
+  51:"Pioviggine",53:"Pioviggine",55:"Pioviggine forte",61:"Pioggia",63:"Pioggia",65:"Pioggia forte",
+  71:"Neve",73:"Neve",75:"Neve forte",80:"Rovesci",81:"Rovesci",82:"Rovesci forti",
+  85:"Nevischio",86:"Nevischio forte",95:"Temporali",96:"Temporali",99:"Temporali forti"
+};
+
+/* ========== Mappa (OSM) ========== */
+const map = L.map('map',{zoomControl:false,attributionControl:false}).setView([45.63,8.90],12);
+L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',{maxZoom:18}).addTo(map);
+L.marker([45.63,8.90]).addTo(map).bindPopup('Marnate').openPopup();
+
+/* ========== Meteo attuale + alba/tramonto + forecast 12h ========== */
+async function loadMeteo(){
+  try{
+    // Dati correnti + orari solari
+    const cur = await fetch("https://api.open-meteo.com/v1/forecast?latitude=45.63&longitude=8.90&current_weather=true&daily=sunrise,sunset&timezone=auto");
+    const cd = await cur.json();
+    const w = cd.current_weather;
+    document.getElementById('icon-now').innerHTML = iconSVG(w.weathercode);
+    document.getElementById('temp-now').textContent = `${w.temperature}°C`;
+    document.getElementById('desc-now').textContent = descMap[w.weathercode] || "—";
+    document.getElementById('wind-now').textContent = `${w.windspeed} km/h`;
+    // Open-Meteo corrente non dà umidità/pressione: mostriamo placeholder coerente se non disponibili
+    document.getElementById('hum-now').textContent = cd.hourly?.relativehumidity_2m?.[0] ? cd.hourly.relativehumidity_2m[0]+"%" : "—";
+    document.getElementById('press-now').textContent = cd.hourly?.surface_pressure?.[0] ? cd.hourly.surface_pressure[0]+" hPa" : "—";
+    // Alba/Tramonto
+    const sr = cd.daily?.sunrise?.[0] || ""; const ss = cd.daily?.sunset?.[0] || "";
+    document.getElementById('sunrise').textContent = sr ? new Date(sr).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : "—";
+    document.getElementById('sunset').textContent  = ss ? new Date(ss).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : "—";
+
+    // 12 ore di previsione (temperatura + codice meteo)
+    const fc = await fetch("https://api.open-meteo.com/v1/forecast?latitude=45.63&longitude=8.90&hourly=temperature_2m,weathercode&forecast_days=1&timezone=auto");
+    const fd = await fc.json();
+    const times = fd.hourly.time;
+    const temps = fd.hourly.temperature_2m;
+    const codes = fd.hourly.weathercode;
+
+    // Trova indice dell'ora corrente arrotondata
+    const now = new Date();
+    const idx0 = times.findIndex(t => {
+      const tt = new Date(t);
+      return tt.getHours()===now.getHours() && tt.getDate()===now.getDate();
+    });
+    const start = Math.max(0, idx0);
+    the_end = Math.min(times.length, start+12);
+
+    const cont = document.getElementById('forecast');
+    cont.innerHTML = "";
+    for(let i=start;i<the_end;i++){
+      const dt = new Date(times[i]);
+      const hh = dt.toLocaleTimeString([], {hour:'2-digit'});
+      const ic = iconSVG(codes[i]);
+      const el = document.createElement('div');
+      el.className = 'fcard';
+      el.innerHTML = `<div class="fh">${hh}</div><div class="fic">${ic}</div><div class="ft">${Math.round(temps[i])}°C</div>`;
+      cont.appendChild(el);
+    }
+
+    logEvent("Meteo aggiornato");
+  }catch(e){
+    document.getElementById('desc-now').textContent = "Meteo non disponibile";
+  }
+}
+loadMeteo(); setInterval(loadMeteo, 10*60*1000);
+
+/* ========== KO list dal Ping Monitor interno ========== */
+async function refreshKO(){
+  try{
+    const res=await fetch("http://192.168.1.150/pingdata.json?nocache="+Date.now());
+    const data=await res.json();
+    const ko=data.filter(x => (x.stato||'').toUpperCase()==='KO');
+    const box=document.getElementById('koList');
+    if(!ko.length){box.innerHTML="<div>Nessun sito offline ✅</div>"; return;}
+    box.innerHTML = ko.map(s=>`<div class="ko-item"><span>${s.sito}</span><span class="ko-x">K.O. ✖</span></div>`).join("");
+    logEvent(`Siti K.O. rilevati: ${ko.length}`);
+  }catch(e){
+    document.getElementById('koList').innerHTML="<div>Impossibile contattare il Ping Monitor</div>";
+  }
+}
+refreshKO(); setInterval(refreshKO, 30000);
+</script>
+
+
+<!-- BEGIN CLICK RANKING -->
+<script>
+// Lettura classifica da click.json (senza prompt, senza invii)
+// Supporta sia formato { operatori:[{nome,click}]} che array di eventi [{nome,clicks,data}]
+(function(){
+  async function loadRanking(){
+    const box = document.getElementById('clickRanking');
+    if (!box) return;
+    try{
+      const res = await fetch('click.json?nocache='+Date.now());
+      const data = await res.json();
+      const today = new Date().toISOString().split('T')[0];
+      let list = [];
+
+      if (Array.isArray(data)){
+        const agg = {};
+        for(const e of data){
+          const giorno = e.data || e.date || today;
+          if (giorno !== today) continue;
+          const nome = (e.nome ?? e.operatore ?? e.operator ?? "sconosciuto").toString();
+          const inc = Number(e.clicks ?? e.click ?? e.count ?? 1);
+          agg[nome] = (agg[nome] || 0) + (isNaN(inc)?0:inc);
+        }
+        list = Object.entries(agg).map(([nome,clicks]) => ({nome, clicks}));
+      } else if (data && Array.isArray(data.operatori)){
+        list = data.operatori.map(o => ({nome: o.nome, clicks: Number(o.click ?? o.clicks ?? 0)}));
+      }
+
+      list.sort((a,b)=> (b.clicks||0) - (a.clicks||0));
+      if (!list.length){
+        box.innerHTML = "<div>Nessun dato disponibile oggi</div>";
+        return;
+      }
+      box.innerHTML = list.map((p,i)=>`
+        <div class="ko-item" style="border-color:${i===0 ? '#00e6ff' : '#ff9f1a'}">
+          <span>${i+1}️⃣ Operatore ${p.nome}</span>
+          <span>${p.clicks||0} click</span>
+        </div>
+      `).join("");
+    }catch(e){
+      const box = document.getElementById('clickRanking');
+      if (box) box.innerHTML = "<div>⚠️ Impossibile leggere click.json</div>";
+    }
+  }
+  loadRanking();
+  setInterval(loadRanking, 5000);
+})();
+</script>
+<!-- END CLICK RANKING -->
+
+
+
+
+
+
+
+</body>
+</html>
